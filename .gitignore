@@ -13,6 +13,7 @@ Thumbs.db
 *.iml
 .idea/
 .vscode/
+.gh-cli/
 
 .nyc_output
 /coverage
