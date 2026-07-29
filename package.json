@@ -1,0 +1,25 @@
+{
+  "name": "deepseek-watch-mod",
+  "version": "0.1.0",
+  "description": "DeepSeek 手表手写版",
+  "scripts": {
+    "build": "hap build",
+    "build:patched": "npm run build && powershell -ExecutionPolicy Bypass -File .\\scripts\\postbuild_patch.ps1",
+    "release": "hap release",
+    "watch": "hap watch",
+    "server": "hap server"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@babel/runtime": "^7.12.5",
+    "hap-toolkit": "^2.0.9-beta.3"
+  },
+  "keywords": [
+    "blueos",
+    "watch",
+    "deepseek"
+  ],
+  "browserslist": [
+    "chrome 65"
+  ]
+}

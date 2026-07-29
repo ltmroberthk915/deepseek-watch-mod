@@ -1,0 +1,996 @@
+<template>
+  <div class="wrapper">
+    <div class="screen" if="{{screen === 'apiInput'}}">
+      <text class="title">输入 API 密钥</text>
+      <text class="hint">首次配置建议一次输完，后面聊天就走手写/语音</text>
+      <div class="apiBox" onclick="onOpenKeyboard('apiKey')">
+        <text class="apiText" show="{{apiKey.length > 0}}">{{maskKey(apiKey)}}</text>
+        <text class="apiPlaceholder" show="{{apiKey.length === 0}}">点击打开英文键盘</text>
+      </div>
+      <div class="row">
+        <input class="btn gray" type="button" value="跳过" onclick="onSkipApi" />
+        <input class="btn green" type="button" value="验证" onclick="onConfirmApi" />
+      </div>
+    </div>
+
+    <div class="screen" if="{{screen === 'apiTesting'}}">
+      <text class="title">正在测试连通性</text>
+      <text class="dots">{{dots}}</text>
+    </div>
+
+    <div class="screen" if="{{screen === 'main'}}">
+      <text class="logoTitle">DeepSeek 手写版</text>
+      <text class="hint center">聊天优先走系统原生输入，API Key 单独保留英文键盘</text>
+      <input class="bigBtn red" type="button" value="进入对话" onclick="goScreen('chatParams')" />
+      <input class="bigBtn blue" type="button" value="设 置" onclick="goScreen('settings')" />
+    </div>
+
+    <div class="screen" if="{{screen === 'chatParams'}}">
+      <text class="title">参数微调</text>
+      <text class="label">Temperature: {{tempVal}}</text>
+      <div class="row">
+        <input class="miniBtn" type="button" value="-" onclick="adjTemp(-0.1)" />
+        <input class="miniBtn" type="button" value="+" onclick="adjTemp(0.1)" />
+      </div>
+      <text class="label">Top-P: {{topPVal}}</text>
+      <div class="row">
+        <input class="miniBtn" type="button" value="-" onclick="adjTopP(-0.1)" />
+        <input class="miniBtn" type="button" value="+" onclick="adjTopP(0.1)" />
+      </div>
+      <text class="label">Token 限制: {{maxTokens}}</text>
+      <div class="row">
+        <input class="miniBtn wide" type="button" value="-32" onclick="adjTokens(-32)" />
+        <input class="miniBtn wide" type="button" value="+32" onclick="adjTokens(32)" />
+      </div>
+      <input class="btn green spaced" type="button" value="进入聊天" onclick="goScreen('chat')" />
+      <input class="btn gray top8" type="button" value="返回" onclick="goScreen('main')" />
+    </div>
+
+    <div class="chatScreen" if="{{screen === 'chat'}}">
+      <div class="topBar">
+        <input class="topBtn" type="button" value="返回" onclick="goScreen('main')" />
+        <text class="topTitle">DeepSeek</text>
+      </div>
+      <list class="chatList">
+        <list-item type="chatItem" for="{{chatHistory}}">
+          <text class="msg user" show="{{$item.isUser}}">{{$item.text}}</text>
+          <text class="msg ai" show="{{!$item.isUser}}">{{$item.text}}</text>
+        </list-item>
+      </list>
+      <text class="loading" show="{{chatLoading}}">AI 思考中...</text>
+      <div class="inputBar">
+        <div class="keyboardBox" show="{{inputMethod === '26key'}}" onclick="onOpenKeyboard('chatMsg')">
+          <text class="keyboardText" show="{{chatMsg.length > 0}}">{{chatMsg}}</text>
+          <text class="keyboardPlaceholder" show="{{chatMsg.length === 0}}">点击输入消息</text>
+        </div>
+        <input
+          class="nativeInput"
+          show="{{inputMethod !== '26key'}}"
+          type="speak"
+          value="{{chatMsg}}"
+          placeholder="手写/语音输入"
+          onchange="onChatSpeakChange"
+        />
+        <input class="sendBtn" type="button" value="发送" onclick="onSendMsg" />
+      </div>
+    </div>
+
+    <div class="settingsScreen" if="{{screen === 'settings'}}">
+      <text class="title">设置</text>
+      <text class="label">聊天输入</text>
+      <text class="desc">推荐原生输入，系统会接管手写/语音。26 键只保留给英文备用。</text>
+      <div class="row wrap">
+        <input
+          class="btn green"
+          show="{{inputMethod !== '26key'}}"
+          type="button"
+          value="原生输入 已选择"
+        />
+        <input
+          class="btn gray"
+          show="{{inputMethod === '26key'}}"
+          type="button"
+          value="原生输入"
+          onclick="setInputMethod('handwrite')"
+        />
+        <input
+          class="btn green"
+          show="{{inputMethod === '26key'}}"
+          type="button"
+          value="26键 已选择"
+        />
+        <input
+          class="btn gray"
+          show="{{inputMethod !== '26key'}}"
+          type="button"
+          value="26键"
+          onclick="setInputMethod('26key')"
+        />
+      </div>
+      <text class="label top24">API 密钥</text>
+      <input class="btn gray" type="button" value="更改 API 密钥" onclick="goScreen('apiInput')" />
+      <text class="label top24">上下文记忆</text>
+      <text class="desc">{{pushContext ? '连续对话，AI 能看到历史消息' : '每次只看当前问题'}}</text>
+      <input
+        class="btn green"
+        show="{{pushContext}}"
+        type="button"
+        value="已开启"
+        onclick="toggleContext"
+      />
+      <input
+        class="btn gray"
+        show="{{!pushContext}}"
+        type="button"
+        value="已关闭"
+        onclick="toggleContext"
+      />
+      <input class="btn gray top8" type="button" value="返回" onclick="goScreen('main')" />
+    </div>
+
+    <div class="keyboardScreen" if="{{screen === 'keyboard'}}">
+      <div class="kbdTop">
+        <text class="kbdTitle">{{kbTarget === 'apiKey' ? 'API Key 键盘' : '26键备用输入'}}</text>
+        <text class="kbdPreview">{{kbInputText}}</text>
+        <input class="kbdDone" type="button" value="完成" onclick="onKbDone" />
+      </div>
+      <div class="kbdModeRow">
+        <input
+          class="modeBtn activeMode"
+          show="{{kbMode === 'lower'}}"
+          type="button"
+          value="abc"
+        />
+        <input
+          class="modeBtn"
+          show="{{kbMode !== 'lower'}}"
+          type="button"
+          value="abc"
+          onclick="goKbMode('lower')"
+        />
+        <input
+          class="modeBtn activeMode"
+          show="{{kbMode === 'upper'}}"
+          type="button"
+          value="ABC"
+        />
+        <input
+          class="modeBtn"
+          show="{{kbMode !== 'upper'}}"
+          type="button"
+          value="ABC"
+          onclick="goKbMode('upper')"
+        />
+        <input
+          class="modeBtn activeMode"
+          show="{{kbMode === 'symbols'}}"
+          type="button"
+          value="符"
+        />
+        <input
+          class="modeBtn"
+          show="{{kbMode !== 'symbols'}}"
+          type="button"
+          value="符"
+          onclick="goKbMode('symbols')"
+        />
+      </div>
+      <div class="kbdRow" if="{{kbMode === 'lower'}}">
+        <input class="key" type="button" value="q" onclick="onKbTap('q')" />
+        <input class="key" type="button" value="w" onclick="onKbTap('w')" />
+        <input class="key" type="button" value="e" onclick="onKbTap('e')" />
+        <input class="key" type="button" value="r" onclick="onKbTap('r')" />
+        <input class="key" type="button" value="t" onclick="onKbTap('t')" />
+        <input class="key" type="button" value="y" onclick="onKbTap('y')" />
+        <input class="key" type="button" value="u" onclick="onKbTap('u')" />
+        <input class="key" type="button" value="i" onclick="onKbTap('i')" />
+        <input class="key" type="button" value="o" onclick="onKbTap('o')" />
+        <input class="key" type="button" value="p" onclick="onKbTap('p')" />
+      </div>
+      <div class="kbdRow" if="{{kbMode === 'lower'}}">
+        <input class="key" type="button" value="a" onclick="onKbTap('a')" />
+        <input class="key" type="button" value="s" onclick="onKbTap('s')" />
+        <input class="key" type="button" value="d" onclick="onKbTap('d')" />
+        <input class="key" type="button" value="f" onclick="onKbTap('f')" />
+        <input class="key" type="button" value="g" onclick="onKbTap('g')" />
+        <input class="key" type="button" value="h" onclick="onKbTap('h')" />
+        <input class="key" type="button" value="j" onclick="onKbTap('j')" />
+        <input class="key" type="button" value="k" onclick="onKbTap('k')" />
+        <input class="key" type="button" value="l" onclick="onKbTap('l')" />
+      </div>
+      <div class="kbdRow" if="{{kbMode === 'lower'}}">
+        <input class="key small" type="button" value="↑" onclick="goKbMode('upper')" />
+        <input class="key" type="button" value="z" onclick="onKbTap('z')" />
+        <input class="key" type="button" value="x" onclick="onKbTap('x')" />
+        <input class="key" type="button" value="c" onclick="onKbTap('c')" />
+        <input class="key" type="button" value="v" onclick="onKbTap('v')" />
+        <input class="key" type="button" value="b" onclick="onKbTap('b')" />
+        <input class="key" type="button" value="n" onclick="onKbTap('n')" />
+        <input class="key" type="button" value="m" onclick="onKbTap('m')" />
+        <input class="key small danger" type="button" value="⌫" onclick="onKbDel" />
+      </div>
+
+      <div class="kbdRow" if="{{kbMode === 'upper'}}">
+        <input class="key" type="button" value="Q" onclick="onKbTap('Q')" />
+        <input class="key" type="button" value="W" onclick="onKbTap('W')" />
+        <input class="key" type="button" value="E" onclick="onKbTap('E')" />
+        <input class="key" type="button" value="R" onclick="onKbTap('R')" />
+        <input class="key" type="button" value="T" onclick="onKbTap('T')" />
+        <input class="key" type="button" value="Y" onclick="onKbTap('Y')" />
+        <input class="key" type="button" value="U" onclick="onKbTap('U')" />
+        <input class="key" type="button" value="I" onclick="onKbTap('I')" />
+        <input class="key" type="button" value="O" onclick="onKbTap('O')" />
+        <input class="key" type="button" value="P" onclick="onKbTap('P')" />
+      </div>
+      <div class="kbdRow" if="{{kbMode === 'upper'}}">
+        <input class="key" type="button" value="A" onclick="onKbTap('A')" />
+        <input class="key" type="button" value="S" onclick="onKbTap('S')" />
+        <input class="key" type="button" value="D" onclick="onKbTap('D')" />
+        <input class="key" type="button" value="F" onclick="onKbTap('F')" />
+        <input class="key" type="button" value="G" onclick="onKbTap('G')" />
+        <input class="key" type="button" value="H" onclick="onKbTap('H')" />
+        <input class="key" type="button" value="J" onclick="onKbTap('J')" />
+        <input class="key" type="button" value="K" onclick="onKbTap('K')" />
+        <input class="key" type="button" value="L" onclick="onKbTap('L')" />
+      </div>
+      <div class="kbdRow" if="{{kbMode === 'upper'}}">
+        <input class="key small active" type="button" value="↑" onclick="goKbMode('lower')" />
+        <input class="key" type="button" value="Z" onclick="onKbTap('Z')" />
+        <input class="key" type="button" value="X" onclick="onKbTap('X')" />
+        <input class="key" type="button" value="C" onclick="onKbTap('C')" />
+        <input class="key" type="button" value="V" onclick="onKbTap('V')" />
+        <input class="key" type="button" value="B" onclick="onKbTap('B')" />
+        <input class="key" type="button" value="N" onclick="onKbTap('N')" />
+        <input class="key" type="button" value="M" onclick="onKbTap('M')" />
+        <input class="key small danger" type="button" value="⌫" onclick="onKbDel" />
+      </div>
+
+      <div class="kbdRow" if="{{kbMode === 'symbols'}}">
+        <input class="key" type="button" value="!" onclick="onKbTap('!')" />
+        <input class="key" type="button" value="@" onclick="onKbTap('@')" />
+        <input class="key" type="button" value="#" onclick="onKbTap('#')" />
+        <input class="key" type="button" value="$" onclick="onKbTap('$')" />
+        <input class="key" type="button" value="%" onclick="onKbTap('%')" />
+        <input class="key" type="button" value="^" onclick="onKbTap('^')" />
+        <input class="key" type="button" value="&amp;" onclick="onKbTap('&amp;')" />
+        <input class="key" type="button" value="*" onclick="onKbTap('*')" />
+        <input class="key" type="button" value="(" onclick="onKbTap('(')" />
+        <input class="key" type="button" value=")" onclick="onKbTap(')')" />
+      </div>
+      <div class="kbdRow" if="{{kbMode === 'symbols'}}">
+        <input class="key" type="button" value="-" onclick="onKbTap('-')" />
+        <input class="key" type="button" value="_" onclick="onKbTap('_')" />
+        <input class="key" type="button" value="+" onclick="onKbTap('+')" />
+        <input class="key" type="button" value="=" onclick="onKbTap('=')" />
+        <input class="key" type="button" value="[" onclick="onKbTap('[')" />
+        <input class="key" type="button" value="]" onclick="onKbTap(']')" />
+        <input class="key" type="button" value="{" onclick="onKbTap('{')" />
+        <input class="key" type="button" value="}" onclick="onKbTap('}')" />
+        <input class="key" type="button" value="|" onclick="onKbTap('|')" />
+      </div>
+      <div class="kbdRow" if="{{kbMode === 'symbols'}}">
+        <input class="key" type="button" value=":" onclick="onKbTap(':')" />
+        <input class="key" type="button" value=";" onclick="onKbTap(';')" />
+        <input class="key" type="button" value="&quot;" onclick="onKbTap('&quot;')" />
+        <input class="key" type="button" value="'" onclick="onKbTap('\'')" />
+        <input class="key" type="button" value="&lt;" onclick="onKbTap('&lt;')" />
+        <input class="key" type="button" value="&gt;" onclick="onKbTap('&gt;')" />
+        <input class="key" type="button" value="?" onclick="onKbTap('?')" />
+        <input class="key" type="button" value="/" onclick="onKbTap('/')" />
+        <input class="key small danger" type="button" value="⌫" onclick="onKbDel" />
+      </div>
+
+      <div class="kbdRow">
+        <input class="key num" type="button" value="1" onclick="onKbTap('1')" />
+        <input class="key num" type="button" value="2" onclick="onKbTap('2')" />
+        <input class="key num" type="button" value="3" onclick="onKbTap('3')" />
+        <input class="key num" type="button" value="4" onclick="onKbTap('4')" />
+        <input class="key num" type="button" value="5" onclick="onKbTap('5')" />
+        <input class="key num" type="button" value="6" onclick="onKbTap('6')" />
+        <input class="key num" type="button" value="7" onclick="onKbTap('7')" />
+        <input class="key num" type="button" value="8" onclick="onKbTap('8')" />
+        <input class="key num" type="button" value="9" onclick="onKbTap('9')" />
+        <input class="key num" type="button" value="0" onclick="onKbTap('0')" />
+      </div>
+      <div class="kbdRow">
+        <input class="key small" type="button" value="abc" show="{{kbMode === 'symbols'}}" onclick="goKbMode('lower')" />
+        <input class="key small" type="button" value="符" show="{{kbMode !== 'symbols'}}" onclick="goKbMode('symbols')" />
+        <input class="key space" type="button" value="空格" onclick="onKbTap(' ')" />
+        <input class="key ok" type="button" value="确定" onclick="onKbDone" />
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import fetch from '@system.fetch'
+import prompt from '@system.prompt'
+import storage from '@system.storage'
+
+let dotTimer = null
+
+export default {
+  data: {
+    screen: 'apiInput',
+    apiKey: '',
+    dots: '',
+    tempVal: 0.7,
+    topPVal: 0.9,
+    maxTokens: 256,
+    chatMsg: '',
+    chatHistory: [],
+    chatLoading: false,
+    inputMethod: 'handwrite',
+    pushContext: true,
+    kbTarget: '',
+    kbInputText: '',
+    kbMode: 'lower'
+  },
+
+  onInit() {
+    const self = this
+    storage.get({
+      key: 'dsm_api_key',
+      success(value) {
+        if (value && value.length > 0) {
+          self.apiKey = value
+          self.screen = 'main'
+        }
+      }
+    })
+    storage.get({
+      key: 'dsm_input_method',
+      success(value) {
+        if (value) {
+          self.inputMethod = value
+        }
+      }
+    })
+    storage.get({
+      key: 'dsm_push_context',
+      success(value) {
+        if (value === 'false') {
+          self.pushContext = false
+        }
+      }
+    })
+    storage.get({
+      key: 'dsm_temp',
+      success(value) {
+        if (value) {
+          self.tempVal = parseFloat(value)
+        }
+      }
+    })
+    storage.get({
+      key: 'dsm_topp',
+      success(value) {
+        if (value) {
+          self.topPVal = parseFloat(value)
+        }
+      }
+    })
+    storage.get({
+      key: 'dsm_max_tokens',
+      success(value) {
+        if (value) {
+          self.maxTokens = parseInt(value) || 256
+        }
+      }
+    })
+  },
+
+  maskKey(key) {
+    if (!key || key.length < 8) {
+      return key || ''
+    }
+    return key.substring(0, 4) + '****' + key.substring(key.length - 4)
+  },
+
+  goScreen(screen) {
+    this.screen = screen
+  },
+
+  onSkipApi() {
+    this.screen = 'main'
+  },
+
+  onOpenKeyboard(target) {
+    this.kbTarget = target
+    this.kbInputText = target === 'apiKey' ? this.apiKey : this.chatMsg
+    this.kbMode = 'lower'
+    this.screen = 'keyboard'
+  },
+
+  goKbMode(mode) {
+    this.kbMode = mode
+  },
+
+  goKbToggle() {
+    this.kbMode = this.kbMode === 'symbols' ? 'lower' : 'symbols'
+  },
+
+  onKbTap(char) {
+    this.kbInputText = this.kbInputText + char
+  },
+
+  onKbDel() {
+    if (this.kbInputText.length > 0) {
+      this.kbInputText = this.kbInputText.substring(0, this.kbInputText.length - 1)
+    }
+  },
+
+  onKbDone() {
+    if (this.kbTarget === 'apiKey') {
+      this.apiKey = this.kbInputText
+      this.screen = 'apiInput'
+      return
+    }
+    this.chatMsg = this.kbInputText
+    this.screen = 'chat'
+  },
+
+  onChatSpeakChange(e) {
+    this.chatMsg = e && e.value ? e.value : ''
+  },
+
+  setInputMethod(method) {
+    this.inputMethod = method
+    storage.set({
+      key: 'dsm_input_method',
+      value: method
+    })
+  },
+
+  toggleContext() {
+    this.pushContext = !this.pushContext
+    storage.set({
+      key: 'dsm_push_context',
+      value: '' + this.pushContext
+    })
+  },
+
+  onConfirmApi() {
+    const self = this
+    if (!self.apiKey || self.apiKey.length === 0) {
+      self.showToast('请先输入 API 密钥')
+      return
+    }
+    self.screen = 'apiTesting'
+    let dotCount = 1
+    if (dotTimer) {
+      clearInterval(dotTimer)
+    }
+    dotTimer = setInterval(() => {
+      let dots = ''
+      for (let i = 0; i < dotCount; i += 1) {
+        dots += '.'
+      }
+      self.dots = dots
+      dotCount = (dotCount % 3) + 1
+    }, 400)
+
+    fetch.fetch({
+      url: 'https://api.deepseek.com/v1/models',
+      method: 'GET',
+      header: {
+        Authorization: 'Bearer ' + self.apiKey
+      },
+      responseType: 'json',
+      success(res) {
+        if (dotTimer) {
+          clearInterval(dotTimer)
+          dotTimer = null
+        }
+        if (res.code === 200 && res.data && res.data.data) {
+          storage.set({
+            key: 'dsm_api_key',
+            value: self.apiKey
+          })
+          self.screen = 'main'
+          self.showToast('API 验证成功')
+        } else {
+          self.screen = 'apiInput'
+          self.showToast('API 验证失败')
+        }
+      },
+      fail() {
+        if (dotTimer) {
+          clearInterval(dotTimer)
+          dotTimer = null
+        }
+        self.screen = 'apiInput'
+        self.showToast('连接失败，请检查网络')
+      }
+    })
+  },
+
+  adjTemp(delta) {
+    let next = Math.round((this.tempVal + delta) * 10) / 10
+    if (next < 0) {
+      next = 0
+    }
+    if (next > 2) {
+      next = 2
+    }
+    this.tempVal = next
+    storage.set({ key: 'dsm_temp', value: '' + next })
+  },
+
+  adjTopP(delta) {
+    let next = Math.round((this.topPVal + delta) * 10) / 10
+    if (next < 0) {
+      next = 0
+    }
+    if (next > 1) {
+      next = 1
+    }
+    this.topPVal = next
+    storage.set({ key: 'dsm_topp', value: '' + next })
+  },
+
+  adjTokens(delta) {
+    let next = this.maxTokens + delta
+    if (next < 32) {
+      next = 32
+    }
+    if (next > 4096) {
+      next = 4096
+    }
+    this.maxTokens = next
+    storage.set({ key: 'dsm_max_tokens', value: '' + next })
+  },
+
+  buildMessages(input) {
+    const messages = []
+    if (this.pushContext) {
+      for (let i = 0; i < this.chatHistory.length; i += 1) {
+        const item = this.chatHistory[i]
+        messages.push({
+          role: item.isUser ? 'user' : 'assistant',
+          content: item.text
+        })
+      }
+    }
+    messages.push({
+      role: 'user',
+      content: input
+    })
+    return messages
+  },
+
+  onSendMsg() {
+    const self = this
+    if (!self.apiKey || self.apiKey.length === 0) {
+      self.showToast('请先配置 API 密钥')
+      return
+    }
+    if (!self.chatMsg || self.chatMsg.length === 0 || self.chatLoading) {
+      return
+    }
+
+    const input = self.chatMsg
+    const messages = self.buildMessages(input)
+    self.chatHistory.push({
+      text: input,
+      isUser: true
+    })
+    self.chatMsg = ''
+    self.kbInputText = ''
+    self.chatLoading = true
+
+    fetch.fetch({
+      url: 'https://api.deepseek.com/v1/chat/completions',
+      method: 'POST',
+      header: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + self.apiKey
+      },
+      data: JSON.stringify({
+        model: 'deepseek-chat',
+        messages: messages,
+        max_tokens: self.maxTokens,
+        temperature: self.tempVal,
+        top_p: self.topPVal
+      }),
+      responseType: 'json',
+      success(res) {
+        self.chatLoading = false
+        try {
+          const choice = res.data && res.data.choices && res.data.choices[0]
+          const content = choice && choice.message && choice.message.content
+          self.chatHistory.push({
+            text: content || '[空响应]',
+            isUser: false
+          })
+        } catch (err) {
+          self.chatHistory.push({
+            text: '[解析失败]',
+            isUser: false
+          })
+        }
+      },
+      fail() {
+        self.chatLoading = false
+        self.showToast('请求失败，请检查网络或密钥')
+      }
+    })
+  },
+
+  showToast(message) {
+    prompt.showToast({
+      message: message,
+      duration: 1
+    })
+  },
+
+  onDestroy() {
+    if (dotTimer) {
+      clearInterval(dotTimer)
+      dotTimer = null
+    }
+  }
+}
+</script>
+
+<style>
+.wrapper {
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background-color: #101826;
+}
+
+.screen,
+.settingsScreen,
+.chatScreen {
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding-top: 18px;
+  padding-right: 16px;
+  padding-bottom: 16px;
+  padding-left: 16px;
+  align-items: center;
+}
+
+.title,
+.logoTitle {
+  color: #f4f7fb;
+  font-size: 34px;
+  font-weight: 700;
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.logoTitle {
+  margin-top: 80px;
+}
+
+.hint,
+.desc,
+.dots,
+.label {
+  color: #9aa7bb;
+  font-size: 19px;
+  text-align: center;
+}
+
+.center {
+  margin-bottom: 28px;
+}
+
+.dots {
+  color: #8ac6ff;
+}
+
+.label {
+  color: #d6dfec;
+  margin-top: 10px;
+  margin-bottom: 8px;
+}
+
+.desc {
+  margin-bottom: 10px;
+}
+
+.apiBox,
+.keyboardBox,
+.nativeInput {
+  width: 100%;
+  min-height: 64px;
+  background-color: #1a2638;
+  border-radius: 14px;
+  padding-top: 12px;
+  padding-right: 14px;
+  padding-bottom: 12px;
+  padding-left: 14px;
+  color: #f4f7fb;
+}
+
+.apiBox {
+  margin-bottom: 18px;
+  justify-content: center;
+  align-items: center;
+}
+
+.apiText,
+.apiPlaceholder,
+.keyboardText,
+.keyboardPlaceholder,
+.nativeInput {
+  font-size: 20px;
+  color: #f4f7fb;
+}
+
+.apiPlaceholder,
+.keyboardPlaceholder {
+  color: #7f8a9c;
+}
+
+.row {
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+}
+
+.wrap {
+  flex-wrap: wrap;
+}
+
+.btn,
+.bigBtn,
+.miniBtn,
+.topBtn,
+.sendBtn,
+.kbdDone {
+  color: #ffffff;
+  text-align: center;
+  border-radius: 12px;
+}
+
+.btn {
+  padding-top: 10px;
+  padding-right: 18px;
+  padding-bottom: 10px;
+  padding-left: 18px;
+  margin-left: 6px;
+  margin-right: 6px;
+  font-size: 20px;
+}
+
+.bigBtn {
+  width: 240px;
+  height: 72px;
+  font-size: 28px;
+  font-weight: 700;
+  margin-bottom: 16px;
+}
+
+.miniBtn {
+  width: 64px;
+  height: 42px;
+  background-color: #20324a;
+  font-size: 22px;
+  margin-left: 6px;
+  margin-right: 6px;
+}
+
+.wide {
+  width: 84px;
+}
+
+.gray {
+  background-color: #55657a;
+}
+
+.green {
+  background-color: #2aa775;
+}
+
+.blue {
+  background-color: #337df0;
+}
+
+.red {
+  background-color: #dd5a4d;
+}
+
+.spaced {
+  margin-top: 20px;
+}
+
+.top8 {
+  margin-top: 8px;
+}
+
+.top24 {
+  margin-top: 24px;
+}
+
+.topBar {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.topBtn {
+  width: 78px;
+  height: 42px;
+  background-color: #1a2638;
+  font-size: 18px;
+}
+
+.topTitle {
+  flex: 1;
+  color: #f4f7fb;
+  font-size: 25px;
+  font-weight: 700;
+  text-align: center;
+  margin-right: 78px;
+}
+
+.chatList {
+  width: 100%;
+  flex: 1;
+}
+
+.msg {
+  width: 100%;
+  border-radius: 14px;
+  padding-top: 10px;
+  padding-right: 12px;
+  padding-bottom: 10px;
+  padding-left: 12px;
+  margin-bottom: 8px;
+  font-size: 18px;
+  color: #f4f7fb;
+}
+
+.user {
+  background-color: #2c4d85;
+}
+
+.ai {
+  background-color: #1a2638;
+}
+
+.loading {
+  color: #8ac6ff;
+  font-size: 18px;
+  margin-top: 6px;
+  margin-bottom: 6px;
+}
+
+.inputBar {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.keyboardBox,
+.nativeInput {
+  flex: 1;
+}
+
+.nativeInput {
+  placeholder-color: #7f8a9c;
+  caret-color: #8ac6ff;
+}
+
+.sendBtn {
+  width: 76px;
+  height: 64px;
+  margin-left: 8px;
+  background-color: #2aa775;
+  font-size: 20px;
+}
+
+.keyboardScreen {
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background-color: #0c1320;
+  padding-top: 10px;
+  padding-right: 10px;
+  padding-bottom: 10px;
+  padding-left: 10px;
+}
+
+.kbdTop {
+  margin-bottom: 8px;
+}
+
+.kbdTitle {
+  color: #f4f7fb;
+  font-size: 22px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.kbdPreview {
+  color: #d6dfec;
+  font-size: 18px;
+  min-height: 44px;
+  margin-top: 8px;
+  margin-bottom: 8px;
+  background-color: #182335;
+  border-radius: 12px;
+  padding-top: 10px;
+  padding-right: 12px;
+  padding-bottom: 10px;
+  padding-left: 12px;
+}
+
+.kbdDone {
+  width: 100%;
+  height: 42px;
+  background-color: #2aa775;
+  font-size: 20px;
+}
+
+.kbdModeRow,
+.kbdRow {
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.modeBtn {
+  width: 72px;
+  height: 34px;
+  margin-left: 4px;
+  margin-right: 4px;
+  background-color: #1f2c42;
+  color: #d6dfec;
+  text-align: center;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+.activeMode {
+  background-color: #337df0;
+  color: #ffffff;
+}
+
+.key {
+  width: 38px;
+  height: 44px;
+  margin-left: 2px;
+  margin-right: 2px;
+  background-color: #1f2c42;
+  color: #f4f7fb;
+  text-align: center;
+  border-radius: 8px;
+  font-size: 18px;
+}
+
+.small {
+  width: 32px;
+  font-size: 16px;
+}
+
+.danger {
+  background-color: #bb4c4c;
+}
+
+.active {
+  background-color: #337df0;
+}
+
+.num {
+  background-color: #20324a;
+}
+
+.space {
+  flex: 1;
+}
+
+.ok {
+  width: 50px;
+  background-color: #2aa775;
+}
+</style>

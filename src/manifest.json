@@ -1,0 +1,45 @@
+{
+  "package": "com.example.deepseekkeymod",
+  "name": "DeepSeek 手写版",
+  "versionName": "0.1.0",
+  "versionCode": 1,
+  "minPlatformVersion": 1070,
+  "icon": "/assets/images/logo.png",
+  "features": [
+    {
+      "name": "system.prompt"
+    },
+    {
+      "name": "system.fetch"
+    },
+    {
+      "name": "system.storage"
+    }
+  ],
+  "permissions": [
+    {
+      "origin": "*"
+    }
+  ],
+  "config": {
+    "logLevel": "debug",
+    "designWidth": 466
+  },
+  "router": {
+    "entry": "pages/Demo",
+    "pages": {
+      "pages/Demo": {
+        "component": "index"
+      }
+    }
+  },
+  "display": {
+    "backgroundColor": "#101826",
+    "pages": {
+      "pages/Demo": {
+        "titleBarText": "DeepSeek 手写版",
+        "menu": false
+      }
+    }
+  }
+}
